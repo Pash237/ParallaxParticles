@@ -39,10 +39,17 @@ struct ParticlesView: View {
     let pitch: Double
 
     @State private var points = (0...1000).map { _ in Particle.random() }
+    @State private var touchLocation: CGPoint?
+    @State private var targetTouchDisplacement: Double = 0
+    @State private var touchDisplacement: Double = 0
+
+    private let timer = Timer.publish(every: 1.0/60.0, on: .main, in: .common).autoconnect()
 
     var body: some View {
         TimelineView(.animation) { timeline in
             let points = points
+            let touchLocation = touchLocation
+            let touchDisplacement = touchDisplacement
             let time = timeline.date.timeIntervalSinceReferenceDate
 
             Canvas { context, size in
@@ -59,11 +66,26 @@ struct ParticlesView: View {
                     var y = cos(pitch) * y1 - sin(pitch) * z1
                     var z = sin(pitch) * y1 + cos(pitch) * z1
 
+                    var wiggleAmount = point.wiggleAmount
+
+                    if let touchLocation, touchDisplacement > 0 {
+                        let touchX = (touchLocation.x / size.width)*2 - 1
+                        let touchY = (touchLocation.y / size.width)*2 - 1
+
+                        let distance = hypot(x - touchX, y - touchY)
+                        let displacement = pow(touchDisplacement * (0.3 - distance) * 6, 3)
+                        if displacement > 0 {
+                            x += displacement * (x - touchX)
+                            y += displacement * (y - touchY)
+                            wiggleAmount += displacement*0.0001
+                        }
+                    }
+
                     // wiggle
                     let offset = time * point.wiggleSpeed + Double(index)
-                    x += sin(offset) * point.wiggleAmount
-                    y += cos(offset) * point.wiggleAmount
-                    z += cos(offset) * point.wiggleAmount
+                    x += sin(offset) * wiggleAmount
+                    y += cos(offset) * wiggleAmount
+                    z += cos(offset) * wiggleAmount
 
                     let particleSize: Double = point.size + z
 
@@ -81,6 +103,20 @@ struct ParticlesView: View {
                 }
             }
         }
+        .gesture(DragGesture(minimumDistance: 0)
+            .onChanged { gesture in
+                touchLocation = gesture.location
+                targetTouchDisplacement = 1
+            }
+            .onEnded { _ in
+                targetTouchDisplacement = 0
+            }
+        )
+        .onReceive(timer) { _ in
+            touchDisplacement += (targetTouchDisplacement - touchDisplacement) * 0.05
+        }
+    }
+}
     }
 }
 
